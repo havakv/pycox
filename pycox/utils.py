@@ -46,7 +46,8 @@ def kaplan_meier(durations, events, start_duration=0):
         events {np.arrray} -- events array 0/1
     
     Keyword Arguments:
-        start_duration {int} -- Time start as `start_duration`. (default: {0})
+        start_duration {int or float} -- Prepend a survival estimate of 1 at this time
+          if it is before the earliest observed duration. (default: {0})
     
     Returns:
         pd.Series -- Kaplan-Meier estimates.
@@ -80,8 +81,7 @@ def kaplan_meier(durations, events, start_duration=0):
         tmp = np.ones(len(surv)+ 1, dtype=surv.dtype)
         tmp[1:] = surv
         surv = tmp
-        tmp = np.zeros(len(surv_idx)+ 1, dtype=surv_idx.dtype)
-        tmp[1:] = surv_idx
-        surv_idx = tmp
+        # Let pandas promote the index dtype when the start time needs it.
+        surv_idx = pd.Index(surv_idx).insert(0, start_duration)
     surv = pd.Series(surv, surv_idx)
     return surv
