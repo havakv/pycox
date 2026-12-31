@@ -102,3 +102,24 @@ def test_nll_mtlr_zero():
     loss_pmf = loss.nll_pmf(phi, idx_durations, events)
     loss_mtlr = loss.nll_mtlr(phi, idx_durations, events)
     assert (loss_pmf - loss_mtlr).abs() == 0 
+
+@pytest.mark.parametrize('loss_func', [loss.nll_pmf, loss.nll_mtlr])
+@pytest.mark.parametrize('scale', [1., 6.])
+def test_nll_pmf_float32_close_to_float64(loss_func, scale):
+    """With a large scale, little probability is left after some of the censoring times."""
+    torch.manual_seed(0)
+    n, m = 2000, 25
+    phi = torch.randn(n, m, dtype=torch.float64) * scale
+    if loss_func is loss.nll_mtlr:
+        phi = phi / 5
+    idx_durations = torch.randint(0, m, (n,))
+    events = torch.randint(0, 2, (n,))
+    res = []
+    for dtype in [torch.float32, torch.float64]:
+        phi_ = phi.to(dtype).requires_grad_()
+        val = loss_func(phi_, idx_durations, events.to(dtype), reduction='none')
+        val.sum().backward()
+        res.append((val.detach().double(), phi_.grad.double()))
+    (loss_32, grad_32), (loss_64, grad_64) = res
+    assert (loss_32 - loss_64).abs().max() < 1e-4
+    assert (grad_32 - grad_64).abs().max() < 1e-4
