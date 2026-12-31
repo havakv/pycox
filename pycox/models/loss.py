@@ -82,12 +82,12 @@ def nll_pmf(phi: Tensor, idx_durations: Tensor, events: Tensor, reduction: str =
     idx_durations = idx_durations.view(-1, 1)
     phi = utils.pad_col(phi)
     gamma = phi.max(1)[0]
-    cumsum = phi.sub(gamma.view(-1, 1)).exp().cumsum(1)
-    sum_ = cumsum[:, -1]
+    exp_phi = phi.sub(gamma.view(-1, 1)).exp()
+    # Sum the terms after `idx_durations` directly. The difference `sum_ - cumsum` loses precision when it is small.
+    is_after = torch.arange(phi.shape[1], device=phi.device).view(1, -1) > idx_durations
     part1 = phi.gather(1, idx_durations).view(-1).sub(gamma).mul(events)
-    part2 = - sum_.relu().add(epsilon).log()
-    part3 = sum_.sub(cumsum.gather(1, idx_durations).view(-1)).relu().add(epsilon).log().mul(1. - events)
-    # need relu() in part3 (and possibly part2) because cumsum on gpu has some bugs and we risk getting negative numbers.
+    part2 = - exp_phi.sum(1).add(epsilon).log()
+    part3 = exp_phi.mul(is_after).sum(1).add(epsilon).log().mul(1. - events)
     loss = - part1.add(part2).add(part3)
     return _reduction(loss, reduction)
 
